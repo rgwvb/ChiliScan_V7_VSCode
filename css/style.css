@@ -435,7 +435,8 @@ header {
 .chart-axis-label {
   position: absolute;
   color: #9eb1c8;
-  font-size: 12px;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1;
   pointer-events: none;
 }
