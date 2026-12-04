@@ -428,8 +428,28 @@ header {
 
 .chartbox canvas {
   width: 100%;
-  height: 100%;
+  height: calc(100% - 20px);
   display: block;
+}
+
+.chart-axis-label {
+  position: absolute;
+  color: #9eb1c8;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.chart-axis-label-x {
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+}
+
+.chart-axis-label-y {
+  left: -10px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-90deg);
 }
 
 .legend {

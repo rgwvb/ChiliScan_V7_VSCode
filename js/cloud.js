@@ -277,6 +277,7 @@
         body: { requests: [{ addSheet: { properties: { title: SPREADSHEET_TAB } } }] }
       });
     }
+    // 只接受預期欄位順序，避免把資料寫入結構不同的工作表。
     const headersRange = sheetRange('A1:L1');
     const current = await sheetsRequest(`/values/${encodeURIComponent(headersRange)}`);
     const headers = current.values && current.values[0] ? current.values[0] : [];
@@ -393,17 +394,25 @@
       }
       return results.map((result) => {
         if (result.error || !result.prediction) {
-          return { name: result.name || '', summary: '未能分類；請檢查資料並人工複核。' };
+          return { name: result.name || '', summary: `${result.mixed ? '混合／待確認（使用者標記）；' : '無法判定／需人工複核；'}資料不足或無效，請檢查資料。` };
         }
-        const similarities = result.prediction.similarities || {};
-        const label = {
+        const labels = {
           fresh: '新鮮',
           pest: '蟲害',
           rotten: '腐爛'
-        }[result.prediction.label] || '未判定';
+        };
+        const candidates = Array.isArray(result.prediction.candidates)
+          ? result.prediction.candidates.map((label) => labels[label] || '未提供').join('、')
+          : labels[result.prediction.label] || '未提供';
+        const distances = result.prediction.distances;
+        const rmse = distances
+          ? ['fresh', 'pest', 'rotten'].map((label) => `${labels[label]} ${Number.isFinite(distances[label]) ? distances[label].toPrecision(6) : '未提供'}`).join('、')
+          : '舊紀錄未保存 RMSE';
+        const correction = snapshot.query && snapshot.query.correction === 'white' ? '白板比值'
+          : snapshot.query && snapshot.query.correction === 'dark' ? '白板與暗訊號校正' : '未提供';
         return {
           name: result.name || '',
-          summary: `暫定分類：${label}；相對相似度（非準確率／機率）新鮮 ${formatSheetNumber(similarities.fresh, 1)}%、蟲害 ${formatSheetNumber(similarities.pest, 1)}%、腐爛 ${formatSheetNumber(similarities.rotten, 1)}%；共同波長 ${Number.isInteger(result.sharedCount) ? result.sharedCount : 0} 點`
+          summary: `${result.mixed ? '混合／待確認（使用者標記）' : '無法判定／需人工複核'}；候選類別（非判定）：${candidates}；最近 RMSE：${rmse}；校正：${correction}；共同波長 ${Number.isInteger(result.sharedCount) ? result.sharedCount : 0} 點`
         };
       });
     }
@@ -421,6 +430,7 @@
         found.push({ rowNumber: index + 2, itemIndex: Number(row[1]), itemCount: Number(row[2]) });
       }
     });
+    // 重試先比對紀錄 ID、項目索引及既有內容，只補寫缺少的摘要列。
     const seen = new Set();
     for (const item of found) {
       if (!Number.isInteger(item.itemIndex) || item.itemIndex < 0 ||
@@ -433,9 +443,11 @@
       found.forEach((item) => query.append('ranges', sheetRange(`L${item.rowNumber}`)));
       const stored = await sheetsRequest(`/values:batchGet?${query.toString()}`);
       const storedChunks = stored.valueRanges || [];
-      if (storedChunks.length !== found.length || storedChunks.some((item, index) =>
-        !item.values || !item.values[0] || item.values[0][0] !== summaryRows[found[index].itemIndex].summary
-      )) throw cloudError('sheetConflict');
+      if (storedChunks.length !== found.length || storedChunks.some((item, index) => {
+        const summary = summaryRows[found[index].itemIndex];
+        const expected = `${summary.name ? `${summary.name}：` : ''}${summary.summary}`;
+        return !item.values || !item.values[0] || item.values[0][0] !== expected;
+      })) throw cloudError('sheetConflict');
     }
     const missing = summaryRows.map((item, itemIndex) => ({ item, itemIndex }))
       .filter((item) => !seen.has(item.itemIndex));
@@ -470,6 +482,7 @@
     if (!Number.isInteger(data.chunkCount) || data.chunkCount < 1 || data.chunkCount > MAX_CHUNKS) {
       throw cloudError('invalid');
     }
+    // 分片以補零索引排序，重組後才解碼完整的 UTF-8 快照。
     const parts = await Promise.all(Array.from({ length: data.chunkCount }, (_, index) =>
       firestore.getDocFromServer(firestore.doc(record, 'chunks', String(index).padStart(4, '0')))
     ));
@@ -528,6 +541,7 @@
       chunkCount: chunks.length,
       sheetSyncStatus: 'pending'
     };
+    // 主紀錄和所有分片一起提交；試算表同步失敗時保留 pending 供重試。
     const batch = firestore.writeBatch(db);
     batch.set(record, metadata);
     chunks.forEach((value, index) => {

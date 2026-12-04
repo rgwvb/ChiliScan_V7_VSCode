@@ -104,9 +104,13 @@
         <div class="tools" style="margin:0 0 12px">
           <label class="field"><span data-i18n="curveDisplay">曲線顯示方式</span><select id="smooth"><option value="3" data-i18n="smooth3">平滑顯示（3點移動平均）</option><option value="5" data-i18n="smooth5">平滑顯示（5點移動平均）</option><option value="1" data-i18n="rawCurve">原始數據（不平滑）</option></select></label>
         </div>
-        <div class="chartbox"><canvas id="chart" aria-label="Spectral intensity chart"></canvas></div>
+        <div class="chartbox">
+          <canvas id="chart" aria-label="X軸：波長 (nm)；Y軸：光譜強度"></canvas>
+          <span class="chart-axis-label chart-axis-label-y" data-i18n="chartYAxis">光譜強度</span>
+          <span class="chart-axis-label chart-axis-label-x" data-i18n="chartXAxis">波長 (nm)</span>
+        </div>
         <div class="legend" id="legend"></div>
-        <p class="note" data-i18n="chartHint">橫軸：實際波長（nm）；縱軸：原始訊號強度（未進行反射率校正）。平滑僅作用於曲線顯示，不影響原始資料、波峰與平均強度計算。</p>
+        <p class="note" data-i18n="chartHint">X 軸：波長（nm）；Y 軸：光譜強度（原始訊號，未進行反射率校正）。平滑僅作用於曲線顯示，不影響原始資料、波峰與平均強度計算。</p>
       </section>
 
       <section class="panel">

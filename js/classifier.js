@@ -4,12 +4,12 @@
   ['chiliscan-kumo-reference-library', 'chiliscan-kumo-api-url', 'chiliscan-kumo-api-token']
     .forEach((key) => localStorage.removeItem(key));
 
-  // 本模組處理新鮮／腐爛吸光度頁：讀取參考與待測檔、計算 RMSE 相對相似度並更新畫面。
+  // 本模組處理新鮮／蟲害／腐爛吸光度頁：讀取參考與待測檔、計算 RMSE 相對相似度並更新畫面。
   // 光譜處理與分類在瀏覽器執行；使用者可選擇儲存快照到雲端。
   const BAND_MIN = 600;
   const BAND_MAX = 660;
   const MIN_SHARED_WAVELENGTHS = 40;
-  const REFERENCE_VERSION = 3;
+  const REFERENCE_VERSION = 4;
   const CLASS_LABELS = ['fresh', 'pest', 'rotten'];
   const STORAGE_KEY = 'chiliscan-absorbance-binary-reference-v1';
   // 頁面各狀態訊息的繁中與英文版本集中在此，方便切換語言時重新顯示動態內容。
@@ -24,14 +24,26 @@
     ],
     referenceTitle: ['01　載入參考資料（首次使用或更新時）', '01  Load Reference Data (first use or when updating)'],
     referenceHint: [
-      '選擇含「新鮮」、「蟲害」與「腐爛」工作表的衍生吸光度參考檔，資料會儲存在此瀏覽器。每類至少 3 筆、至少 40 個共同波長是程式條件，不是驗證標準。',
-      'Choose a derived-absorbance reference file with Fresh, Pest and Rotten worksheets. It is saved in this browser. At least 3 samples per class and 40 shared wavelengths are program requirements, not validated standards.'
+      '選擇含「新鮮」、「蟲害」與「腐爛」三張工作表的 Excel 衍生吸光度參考檔，資料會儲存在此瀏覽器。每類至少 3 顆、至少 40 個共同波長是程式條件，不是驗證標準。',
+      'Choose an Excel derived-absorbance reference file with Fresh, Pest and Rotten worksheets. It is saved in this browser. At least 3 individual peppers per class and 40 shared wavelengths are program requirements, not validated standards.'
     ],
     chooseReference: ['選擇三類衍生吸光度參考檔', 'Choose Three-Class Derived Absorbance Reference File'],
-    fileTypes: ['支援 .xlsx、.xls、.csv', 'Supports .xlsx, .xls, and .csv'],
+    fileTypes: ['參考檔需包含三類工作表（.xlsx、.xls）', 'Reference file needs three class worksheets (.xlsx, .xls)'],
     loadReference: ['載入並儲存參考資料', 'Load and Save Reference Data'],
     referenceVersion: ['參考資料版本（使用者提供）', 'Reference data version (provided by user)'],
     referenceCorrection: ['參考資料校正方式（使用者確認）', 'Reference correction method (confirmed by user)'],
+    sampleIdentityHint: [
+      '每顆辣椒使用獨一無二的樣本標題；同一顆的重複量測放在標題後的相鄰空白標題欄。不得將同一顆分成多個樣本或分入參考與驗證資料。',
+      'Give each pepper a unique sample header; place its replicate measurements in adjacent columns with blank headers. Never split one pepper into separate samples or between reference and validation sets.'
+    ],
+    referenceConfirm: [
+      '我已人工確認三類標籤及每顆辣椒的身分與重複量測分組。',
+      'I have manually confirmed the three class labels, individual pepper identities, and replicate groups.'
+    ],
+    referenceConfirmationRequired: ['請先確認參考資料標籤及每顆辣椒的分組。', 'Confirm the reference labels and individual pepper groups first.'],
+    duplicateSampleIds: ['資料有重複樣本標題「{name}」；請為每顆辣椒指定唯一標題，並將重複量測放在同一組。', 'Duplicate sample header "{name}"; give each pepper a unique header and group its replicate measurements together.'],
+    ambiguousSheetLabel: ['工作表「{sheet}」包含多個品質標籤，請分開明確標記。', 'Worksheet "{sheet}" contains multiple class labels; label sheets unambiguously.'],
+    validationDisabled: ['內部留一測試已暫停：程式無法驗證跨檔案的辣椒身分；須以不重複辣椒及批次的獨立資料驗證。', 'Internal leave-one-out testing is disabled: pepper identity across files cannot be verified. Use independent peppers and batches for validation.'],
     queryCorrection: ['待測資料校正方式（使用者確認）', 'Query correction method (confirmed by user)'],
     chooseCorrection: ['請選擇', 'Choose a method'],
     whiteCorrection: ['白板比值，未做暗訊號校正', 'White-reference ratio, no dark correction'],
@@ -40,9 +52,10 @@
     referenceNotLoaded: ['尚未載入參考資料。', 'Reference data has not been loaded.'],
     queryTitle: ['02　上傳待測資料', '02  Upload Query Data'],
     queryHint: [
-      '每個工作表需有「波長 (nm)」欄，只比對 600–660 nm。原始光強需有「標準白」欄；選擇暗訊號校正時也需要「暗訊號」欄。以校正後的比值 R 計算衍生吸光度 A = −log10(R)，並確認參考與待測資料校正方式一致。',
-      'Each worksheet needs a wavelength column; only 600–660 nm is compared. Raw intensity requires a white reference, and dark correction also requires a dark signal. Derived absorbance is A = −log10(R); confirm that reference and query correction methods match.'
+      '每個工作表需有「波長 (nm)」欄，只比對 600–660 nm。原始光強 I 須以標準白校正為比值 R；若選擇暗訊號校正，也須提供暗訊號。衍生吸光度 A = −log10(R)；已換算吸光度可直接匯入。參考與待測資料的校正方式須一致。',
+      'Each worksheet needs a wavelength column; only 600–660 nm is compared. Raw intensity I is white-reference corrected to ratio R; dark correction additionally requires a dark signal. Derived absorbance is A = −log10(R); precomputed absorbance can be imported directly. Reference and query correction methods must match.'
     ],
+    pestScope: ['蟲害光譜比對不能偵測或標示照片中的蟲洞位置。', 'Pest-spectrum comparison cannot detect or mark insect-hole locations in photos.'],
     chooseQuery: ['選擇待測 Excel／CSV', 'Choose Query Excel / CSV'],
     queryFilePlaceholder: ['可包含一個或多個待測樣本', 'One or more query samples can be included'],
     queryModeLabel: ['待測資料格式', 'Query Data Format'],
@@ -68,24 +81,21 @@
     referenceRestoreFailed: ['無法載入本機參考資料：{detail}', 'Could not load local reference data: {detail}'],
     referenceClearFailed: ['無法清除參考資料：{detail}', 'Could not clear reference data: {detail}'],
     referenceStorageError: ['參考資料無法儲存到此瀏覽器：{detail}', 'Could not save reference data in this browser: {detail}'],
-    validationStatus: [
-      '參考資料留一內部測試：{correct}/{count}；新鮮 {freshCorrect}/{freshCount}、蟲害 {pestCorrect}/{pestCount}、腐爛 {rottenCorrect}/{rottenCount}。尚未完成獨立驗證。',
-      'Internal leave-one-out reference test: {correct}/{count}; fresh {freshCorrect}/{freshCount}, pest {pestCorrect}/{pestCount}, rotten {rottenCorrect}/{rottenCount}. Independent validation has not been completed.'
-    ],
     resultWarning: [
-      '各類以最近 RMSE 的倒數正規化為相對相似度；零距離類別平均分配 100%。數值不是準確率或機率。尚未建立接近程度的判定門檻，所有結果均須人工複核；尚未完成獨立驗證。',
-      'Relative similarity normalizes inverse nearest-class RMSE; classes with zero distance share 100% equally. It is not accuracy or probability. No closeness threshold has been established, so every result requires manual review. Independent validation has not been completed.'
+      '尚無經實測驗證的分類門檻，所有結果均為無法判定／需人工複核。候選類別僅為最近的參考曲線，RMSE 及相對相似度不是機率或準確率。',
+      'No empirically validated classification threshold exists: every result is undetermined / requires manual review. Candidates are nearest reference curves; RMSE and relative similarity are not probabilities or accuracy.'
     ],
     missingWavelengthHeader: ['{sheet}：找不到「波長」欄位標題。', '{sheet}: wavelength column header not found.'],
     intensityNeedsWhite: ['{sheet}：原始光強資料必須在同一工作表包含「標準白」欄。', '{sheet}: raw intensity data requires a “White Reference” column on the same worksheet.'],
     intensityNeedsDark: ['{sheet}：白板與暗訊號校正需要「暗訊號」欄。', '{sheet}: white and dark correction requires a dark-reference column.'],
+    darkMustBeUsed: ['{sheet}：資料含暗訊號欄，請使用白板與暗訊號校正，並確認參考資料校正方式一致。', '{sheet}: a dark-signal column is present; use white and dark correction and confirm the reference method matches.'],
     correctionRequired: ['請填寫參考資料版本並選擇校正方式。', 'Provide a reference data version and select its correction method.'],
     incompatibleCorrection: ['請確認待測與參考資料使用相同校正方式；自動模式無法確認方法，請改用明確格式。', 'Confirm the query and references use the same correction method. Auto mode cannot establish provenance; choose an explicit format.'],
     referenceMustBeAbsorbance: ['{sheet}：參考檔應是已換算的衍生吸光度，不要含標準白或暗訊號光強欄。', '{sheet}: reference data must be precomputed derived absorbance without white or dark intensity columns.'],
     noSampleColumn: ['{sheet}：沒有可用的樣本欄。', '{sheet}: no usable sample column found.'],
     duplicateWavelength: ['{sheet}：{wavelength} nm 有重複波長。', '{sheet}: duplicate wavelength {wavelength} nm.'],
     mismatchedWavelengths: ['{sheet}：重複量測的波長欄不一致，無法依列號平均；請先依實際波長整理資料。', '{sheet}: replicate wavelength columns differ and cannot be averaged by row; align the data by actual wavelength first.'],
-    noUsableSampleValues: ['{sheet}：沒有找到 600–660 nm 的可用樣本數值。', '{sheet}: no usable sample values found in 600–660 nm.'],
+    noUsableSampleValues: ['{sheet}／{sample}：沒有找到 600–660 nm 的可用樣本數值。', '{sheet}/{sample}: no usable sample values found in 600–660 nm.'],
     minimumClassSamples: [
       '參考資料不足／無法判定：每類至少 3 筆；目前新鮮 {freshCount}、蟲害 {pestCount}、腐爛 {rottenCount}。',
       'Insufficient reference data / unable to classify: at least 3 samples per class are required; currently fresh {freshCount}, pest {pestCount}, rotten {rottenCount}.'
@@ -100,20 +110,12 @@
     ],
     invalidStoredReference: ['本機參考資料格式無效，請重新載入參考檔。', 'Local reference data is invalid. Reload the reference file.'],
     outdatedStoredReference: [
-      '舊版參考資料無法用於三類比對，請重新載入涵蓋 600–660 nm 的三類原始參考檔。',
-      'Previous reference data cannot be used for three-class comparison. Reload a three-class reference file covering 600–660 nm.'
+      '舊版參考資料未確認樣本分組，請重新載入並確認涵蓋 600–660 nm 的三類參考檔。',
+      'Previous reference data lacks confirmed sample grouping. Reload and confirm the three-class reference file covering 600–660 nm.'
     ],
     queryProcessing: ['正在本機讀取並比對吸光度資料…', 'Reading and comparing absorbance data in this browser…'],
     queryFileReady: ['待測檔案已選擇，可開始比對。', 'Query file selected. Ready to classify.'],
     queryNoSamples: ['沒有找到可用的待測樣本欄。', 'No usable query sample columns found.'],
-    queryNoSamplesWithSheets: [
-      '找不到含「波長」欄位的待測工作表（略過：{sheets}）。',
-      'No query worksheets with a wavelength column were found (ignored: {sheets}).'
-    ],
-    queryNeedsWavelength: [
-      '請提供「波長 (nm)」欄及各樣本數值欄；原始光強另需「標準白」欄。',
-      'Provide a “Wavelength (nm)” column and sample value columns. Raw intensity data also requires a “White Reference” column.'
-    ],
     insufficientWavelengths: [
       '只有 {count} 個共同有效波長；至少需要 {minimum} 點。',
       'Only {count} shared valid wavelengths; at least {minimum} are required.'
@@ -126,8 +128,12 @@
     fresh: ['新鮮', 'Fresh'],
     pest: ['蟲害', 'Pest-damaged'],
     rotten: ['腐爛', 'Rotten'],
-    cannotClassify: ['無法判斷', 'Unable to classify'],
-    provisionalLabel: ['需人工複核；最接近參考類別：{label}', 'Manual review required; nearest reference class: {label}'],
+    reviewRequired: ['無法判定／需人工複核', 'Undetermined / manual review required'],
+    mixedReview: ['混合／待確認（使用者標記）', 'Mixed / pending confirmation (user-marked)'],
+    mixedCheck: ['人工觀察到同時有蟲害與腐爛跡象', 'Manually observed signs of both pest damage and rot'],
+    candidateLabel: ['候選類別（非判定）：{label}', 'Candidate class (not a determination): {label}'],
+    rmseTitle: ['各類最近 RMSE（越小越接近）', 'Nearest RMSE by class (smaller is closer)'],
+    correctionUsed: ['校正方式：{correction}', 'Correction method: {correction}'],
     similarityTitle: ['相對相似度（不是準確率／機率）', 'Relative similarity (not accuracy / probability)'],
     freshSimilarity: ['新鮮：{rate}%', 'Fresh: {rate}%'],
     pestSimilarity: ['蟲害：{rate}%', 'Pest-damaged: {rate}%'],
@@ -206,7 +212,7 @@
       queryFile?.name || formatMessage('queryFilePlaceholder');
     showReferenceState(referenceStatusState.key, referenceStatusState.values, referenceStatusState.isError);
     showQueryState(queryStatusState.key, queryStatusState.values, queryStatusState.isError);
-    if (referenceSet) renderValidation(referenceSet.validation);
+    if (referenceSet) renderValidation();
     if (latestResults) renderResults(latestResults);
   }
 
@@ -258,6 +264,10 @@
     const matches = new Set([wavelengthIndex]);
     for (let columnIndex = 0; columnIndex < columnCount; columnIndex++) {
       if (columnIndex === wavelengthIndex) continue;
+      if (isWavelengthHeader(cellText(sheet, headerRowIndex, columnIndex))) {
+        matches.add(columnIndex);
+        continue;
+      }
       let eligible = 0;
       let matching = 0;
       for (let rowIndex = headerRowIndex + 1; rowIndex < rowCount; rowIndex++) {
@@ -275,10 +285,13 @@
   }
 
   function classifySheetName(name) {
-    if (/新鮮|fresh/i.test(name)) return 'fresh';
-    if (/蟲害|pest/i.test(name)) return 'pest';
-    if (/腐爛|腐敗|rotten/i.test(name)) return 'rotten';
-    return '';
+    const labels = [
+      ['fresh', /新鮮|fresh/i],
+      ['pest', /蟲害|pest/i],
+      ['rotten', /腐爛|腐敗|rotten/i]
+    ].filter(([, pattern]) => pattern.test(name));
+    if (labels.length > 1) throw localizedError('ambiguousSheetLabel', { sheet: name });
+    return labels.length ? labels[0][0] : '';
   }
 
   function labelName(label) {
@@ -290,7 +303,8 @@
     const headerRowIndex = findHeaderRow(rows);
     if (headerRowIndex < 0) throw localizedError('missingWavelengthHeader', { sheet: sheetName });
 
-    const headers = rows[headerRowIndex].map((value) => String(value ?? '').trim());
+    const columnCount = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).e.c + 1 : rows[headerRowIndex].length;
+    const headers = Array.from({ length: columnCount }, (_, index) => String(rows[headerRowIndex][index] ?? '').trim());
     const wavelengthIndex = headers.findIndex(isWavelengthHeader);
     const whiteIndex = headers.findIndex(isWhiteHeader);
     const darkIndex = headers.findIndex(isDarkHeader);
@@ -301,6 +315,9 @@
     }
     if (mode === 'intensity-dark' && darkIndex < 0) {
       throw localizedError('intensityNeedsDark', { sheet: sheetName });
+    }
+    if (mode === 'intensity' && darkIndex >= 0) {
+      throw localizedError('darkMustBeUsed', { sheet: sheetName });
     }
     if (label && (whiteIndex >= 0 || darkIndex >= 0)) {
       throw localizedError('referenceMustBeAbsorbance', { sheet: sheetName });
@@ -319,7 +336,8 @@
       for (let rowIndex = headerRowIndex + 1; rowIndex < rows.length; rowIndex++) {
         const wavelength = cellValue(sheet, rowIndex, wavelengthIndex);
         const other = cellValue(sheet, rowIndex, columnIndex);
-        if (wavelength !== null && other !== null && wavelength !== other) {
+        if (wavelength !== null && ((other !== null && wavelength !== other) ||
+            (other === null && wavelength >= BAND_MIN && wavelength <= BAND_MAX))) {
           throw localizedError('mismatchedWavelengths', { sheet: sheetName });
         }
       }
@@ -331,6 +349,7 @@
         index !== wavelengthIndex &&
         index !== whiteIndex &&
         index !== darkIndex &&
+        !isWavelengthHeader(header) &&
         !isMetadataHeader(header)
       );
     if (!sampleHeaders.length) throw localizedError('noSampleColumn', { sheet: sheetName });
@@ -338,14 +357,15 @@
       const groupEnd = sampleHeaders[sampleIndex + 1]?.index ?? headers.length;
       // 樣本標題若位於光強欄，第一筆量測也要參與平均。
       const valueIndexes = wavelengthSeriesColumns.has(column.index) ? [] : [column.index];
-      for (let index = column.index; index < groupEnd; index++) {
-        if (wavelengthSeriesColumns.has(index) && index + 1 < groupEnd) {
-          valueIndexes.push(index + 1);
+      for (let index = column.index + 1; index < groupEnd; index++) {
+        if (!headers[index] && !wavelengthSeriesColumns.has(index) && index !== whiteIndex && index !== darkIndex) {
+          valueIndexes.push(index);
         }
       }
+      if (!valueIndexes.length) throw localizedError('noSampleColumn', { sheet: sheetName });
       return {
         ...column,
-        valueIndexes: valueIndexes.length ? valueIndexes : [column.index]
+        valueIndexes
       };
     });
 
@@ -366,6 +386,7 @@
         if (convertIntensity) {
           const white = cellValue(sheet, rowIndex, whiteIndex);
           const dark = mode === 'intensity-dark' ? cellValue(sheet, rowIndex, darkIndex) : 0;
+          // 比值必須為正數才可取對數；無效點不參與後續共同波長比對。
           if (white === null || dark === null || white - dark <= 0 || value - dark <= 0) continue;
           absorbance = -Math.log10((value - dark) / (white - dark));
         }
@@ -374,19 +395,18 @@
         points.set(wavelength, absorbance);
       }
 
-      if (points.size) {
-        samples.push({
-          name: `${sheetName}／${column.header}`,
-          label,
-          points
-        });
-      }
+      if (!points.size) throw localizedError('noUsableSampleValues', { sheet: sheetName, sample: column.header });
+      samples.push({
+        name: `${sheetName}／${column.header}`,
+        sampleId: column.header,
+        label,
+        points
+      });
     }
-    if (!samples.length) throw localizedError('noUsableSampleValues', { sheet: sheetName });
     return { samples, converted: convertIntensity };
   }
 
-  // 分類與驗證：把共同有效波長轉成向量，以 RMSE 選出最近參考樣本並計算留一驗證。
+  // 將共同有效波長轉成向量，以 RMSE 找出各類最近參考樣本。
   function getCommonWavelengths(samples) {
     if (!samples.length) return [];
     return [...samples[0].points.keys()]
@@ -408,7 +428,7 @@
     return Math.sqrt(squaredError / left.length);
   }
 
-  // 以最小距離除以各距離，再正規化；零距離類別平均分配相似度。
+  // 以最小距離除以各距離，再正規化；零距離類別平均分配相似度，結果不是機率。
   function getRelativeSimilarities(distances) {
     if (CLASS_LABELS.some((label) => !Number.isFinite(distances[label]))) {
       throw localizedError('nonFiniteDistance');
@@ -423,24 +443,32 @@
     return Object.fromEntries(CLASS_LABELS.map((label, index) => [label, 100 * weights[index] / total]));
   }
 
-  function predictByClassSimilarity(vector, samples, excludedIndex = -1, featureIndexes = null) {
+  function predictByClassSimilarity(vector, samples, featureIndexes = null) {
     const distances = { fresh: Infinity, pest: Infinity, rotten: Infinity };
-    let nearestSample = null;
     for (let index = 0; index < samples.length; index++) {
-      if (index === excludedIndex) continue;
       const sample = samples[index];
       const distance = rmse(vector, sample.values, featureIndexes);
       if (!Number.isFinite(distance)) throw localizedError('nonFiniteDistance');
       if (distance < distances[sample.label]) distances[sample.label] = distance;
-      if (!nearestSample || distance < nearestSample.distance) nearestSample = { sample, distance };
     }
 
     const similarities = getRelativeSimilarities(distances);
-    const label = nearestSample.sample.label;
-    return { label, similarities };
+    const minimum = Math.min(...CLASS_LABELS.map((label) => distances[label]));
+    const candidates = CLASS_LABELS.filter((label) => distances[label] === minimum);
+    return { label: candidates.length === 1 ? candidates[0] : null, candidates, distances, similarities };
+  }
+
+  function validateSampleIds(samples) {
+    const ids = new Set();
+    for (const sample of samples) {
+      const id = sample.sampleId.toLocaleLowerCase();
+      if (ids.has(id)) throw localizedError('duplicateSampleIds', { name: sample.sampleId });
+      ids.add(id);
+    }
   }
 
   function validateReferences(samples) {
+    validateSampleIds(samples);
     const freshCount = samples.filter((sample) => sample.label === 'fresh').length;
     const pestCount = samples.filter((sample) => sample.label === 'pest').length;
     const rottenCount = samples.filter((sample) => sample.label === 'rotten').length;
@@ -455,26 +483,11 @@
     return wavelengths;
   }
 
-  function leaveOneOutValidation(samples) {
-    const totals = {
-      fresh: { correct: 0, count: 0 },
-      pest: { correct: 0, count: 0 },
-      rotten: { correct: 0, count: 0 }
-    };
-    samples.forEach((sample, index) => {
-      const prediction = predictByClassSimilarity(sample.values, samples, index);
-      totals[sample.label].count++;
-      if (prediction.label === sample.label) totals[sample.label].correct++;
-    });
-    const correct = CLASS_LABELS.reduce((sum, label) => sum + totals[label].correct, 0);
-    const count = CLASS_LABELS.reduce((sum, label) => sum + totals[label].count, 0);
-    return { totals, correct, count };
-  }
-
   // 參考資料生命週期：檢查 localStorage 格式、載入／還原參考曲線並顯示驗證結果。
   function validStoredReference(value) {
     return value &&
       value.version === REFERENCE_VERSION &&
+      value.confirmed === true &&
       typeof value.dataVersion === 'string' && value.dataVersion.trim() !== '' &&
       ['white', 'dark'].includes(value.correction) &&
       Array.isArray(value.wavelengths) &&
@@ -485,33 +498,20 @@
       value.samples.every((sample) =>
         sample &&
         typeof sample.name === 'string' &&
+        typeof sample.sampleId === 'string' && sample.sampleId.trim() !== '' &&
         CLASS_LABELS.includes(sample.label) &&
         Array.isArray(sample.values) &&
         sample.values.length === value.wavelengths.length &&
         sample.values.every(Number.isFinite)
       ) &&
+      new Set(value.samples.map((sample) => sample.sampleId.toLocaleLowerCase())).size === value.samples.length &&
       value.samples.filter((sample) => sample.label === 'fresh').length >= 3 &&
       value.samples.filter((sample) => sample.label === 'pest').length >= 3 &&
       value.samples.filter((sample) => sample.label === 'rotten').length >= 3;
   }
 
-  function renderValidation(validation) {
-    const fresh = validation.totals.fresh;
-    const pest = validation.totals.pest;
-    const rotten = validation.totals.rotten;
-    $('validationStatus').textContent = formatMessage('validationStatus', {
-      correct: validation.correct,
-      count: validation.count,
-      accuracy: (100 * validation.correct / validation.count).toFixed(1),
-      freshCorrect: fresh.correct,
-      freshCount: fresh.count,
-      freshRate: (100 * fresh.correct / fresh.count).toFixed(1),
-      pestCorrect: pest.correct,
-      pestCount: pest.count,
-      rottenCorrect: rotten.correct,
-      rottenCount: rotten.count,
-      rottenRate: (100 * rotten.correct / rotten.count).toFixed(1)
-    });
+  function renderValidation() {
+    $('validationStatus').textContent = formatMessage('validationDisabled');
     $('validationStatus').hidden = false;
   }
 
@@ -524,6 +524,7 @@
     const dataVersion = $('referenceVersion').value.trim();
     const correction = $('referenceCorrection').value;
     if (!dataVersion || !['white', 'dark'].includes(correction)) throw localizedError('correctionRequired');
+    if (!$('referenceConfirmed').checked) throw localizedError('referenceConfirmationRequired');
     const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const samples = [];
     const ignoredSheets = [];
@@ -540,11 +541,11 @@
     const wavelengths = validateReferences(samples);
     const vectors = samples.map((sample) => ({
       name: sample.name,
+      sampleId: sample.sampleId,
       label: sample.label,
       values: makeVector(sample, wavelengths)
     }));
-    const validation = leaveOneOutValidation(vectors);
-    const nextReference = { version: REFERENCE_VERSION, dataVersion, correction, wavelengths, samples: vectors, validation };
+    const nextReference = { version: REFERENCE_VERSION, confirmed: true, dataVersion, correction, wavelengths, samples: vectors };
 
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextReference));
@@ -556,7 +557,7 @@
     referenceSheets = workbook.SheetNames.map((name) => ({
       name, rows: XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: null, raw: true })
     }));
-    renderValidation(validation);
+    renderValidation();
     const freshCount = vectors.filter((sample) => sample.label === 'fresh').length;
     const pestCount = vectors.filter((sample) => sample.label === 'pest').length;
     const rottenCount = vectors.filter((sample) => sample.label === 'rotten').length;
@@ -579,12 +580,12 @@
       const stored = localStorage.getItem(STORAGE_KEY);
       if (!stored) return;
       const parsed = JSON.parse(stored);
-      // 舊版本只儲存舊波段向量，無法補回新波段缺少的波長。
-      if (parsed && (parsed.version === 1 || parsed.version === 2)) throw localizedError('outdatedStoredReference');
+      // 舊版未記錄人工確認的樣本分組，必須重新匯入。
+      if (parsed && parsed.version !== REFERENCE_VERSION) throw localizedError('outdatedStoredReference');
       if (!validStoredReference(parsed)) throw localizedError('invalidStoredReference');
-      const validation = leaveOneOutValidation(parsed.samples);
-      referenceSet = { ...parsed, validation };
-      renderValidation(validation);
+      referenceSet = parsed;
+      $('referenceConfirmed').checked = true;
+      renderValidation();
       const freshCount = parsed.samples.filter((sample) => sample.label === 'fresh').length;
       const pestCount = parsed.samples.filter((sample) => sample.label === 'pest').length;
       const rottenCount = parsed.samples.filter((sample) => sample.label === 'rotten').length;
@@ -604,31 +605,23 @@
 
   function renderResults(results) {
     latestResults = results;
-    const validation = referenceSet.validation;
-    const fresh = validation.totals.fresh;
-    const rotten = validation.totals.rotten;
-    $('resultWarning').textContent = formatMessage('resultWarning', {
-      correct: validation.correct,
-      count: validation.count,
-      accuracy: (100 * validation.correct / validation.count).toFixed(1),
-      freshCorrect: fresh.correct,
-      freshCount: fresh.count,
-      freshRate: (100 * fresh.correct / fresh.count).toFixed(1),
-      rottenCorrect: rotten.correct,
-      rottenCount: rotten.count,
-      rottenRate: (100 * rotten.correct / rotten.count).toFixed(1)
-    });
-    $('resultList').innerHTML = results.map((result) => {
-      if (result.error) {
-        return `<article class="result-card"><h3>${escapeHtml(result.name)}</h3><span class="result-label rotten">${formatMessage('cannotClassify')}</span><p>${escapeHtml(formatMessage(result.error.translationKey, result.error.translationValues))}</p></article>`;
-      }
-      const displayedLabel = labelName(result.prediction.label);
-      const className = result.prediction.label === 'rotten' ? 'result-label rotten' : 'result-label';
-      const similarities = result.prediction.similarities;
+    $('resultWarning').textContent = formatMessage('resultWarning');
+    $('resultList').innerHTML = results.map((result, index) => {
+      const prediction = result.prediction;
+      const candidates = prediction ? prediction.candidates.map(labelName).join(language === 'en' ? ', ' : '、') : '';
+      const similarities = prediction?.similarities;
+      const distances = prediction?.distances;
       return `<article class="result-card">
         <h3>${escapeHtml(result.name)}</h3>
-        <span class="${className}">${formatMessage('provisionalLabel', { label: displayedLabel })}</span>
-        <div class="result-similarity">
+        <span class="result-label rotten">${formatMessage(result.mixed ? 'mixedReview' : 'reviewRequired')}</span>
+        <label><input type="checkbox" data-mixed-index="${index}" ${result.mixed ? 'checked' : ''}> ${formatMessage('mixedCheck')}</label>
+        ${result.error ? `<p>${escapeHtml(formatMessage(result.error.translationKey, result.error.translationValues))}</p>` : `
+        <p>${escapeHtml(formatMessage('candidateLabel', { label: candidates }))}</p>
+        <div class="result-similarity"><p class="result-similarity-title">${formatMessage('rmseTitle')}</p>
+          <div class="result-similarity-values">
+            ${CLASS_LABELS.map((label) => `<span>${escapeHtml(labelName(label))}: ${distances[label].toPrecision(6)}</span>`).join('')}
+          </div>
+        </div><div class="result-similarity">
           <p class="result-similarity-title">${formatMessage('similarityTitle')}</p>
           <div class="result-similarity-values">
             <span>${formatMessage('freshSimilarity', { rate: similarities.fresh.toFixed(1) })}</span>
@@ -636,8 +629,9 @@
             <span>${formatMessage('rottenSimilarity', { rate: similarities.rotten.toFixed(1) })}</span>
           </div>
         </div>
+        <p>${escapeHtml(formatMessage('correctionUsed', { correction: formatMessage(referenceSet.correction === 'white' ? 'whiteCorrection' : 'darkCorrection') }))}</p>
         <p>${formatMessage('sharedWavelengths', { count: result.sharedCount, total: referenceSet.wavelengths.length })}</p>
-        ${result.sharedCount < referenceSet.wavelengths.length ? `<p>${formatMessage('partialWavelengths')}</p>` : ''}
+        ${result.sharedCount < referenceSet.wavelengths.length ? `<p>${formatMessage('partialWavelengths')}</p>` : ''}`}
       </article>`;
     }).join('');
     $('resultsPanel').hidden = false;
@@ -660,25 +654,14 @@
         throw localizedError('incompatibleCorrection');
       }
       const querySamples = [];
-      const ignoredSheets = [];
       for (const sheetName of workbook.SheetNames) {
-        try {
-          const parsed = readSpectraFromSheet(sheetName, workbook.Sheets[sheetName], mode);
-          querySamples.push(...parsed.samples);
-        } catch (error) {
-          if (error.translationKey === 'missingWavelengthHeader') {
-            ignoredSheets.push(sheetName);
-            continue;
-          }
-          throw error;
-        }
+        const parsed = readSpectraFromSheet(sheetName, workbook.Sheets[sheetName], mode);
+        querySamples.push(...parsed.samples);
       }
       if (!querySamples.length) {
-        const detail = ignoredSheets.length
-          ? localizedError('queryNoSamplesWithSheets', { sheets: ignoredSheets })
-          : localizedError('queryNoSamples');
-        throw localizedError('queryNeedsWavelength', { detail });
+        throw localizedError('queryNoSamples');
       }
+      validateSampleIds(querySamples);
 
       const referenceIndexes = new Map(referenceSet.wavelengths.map((wavelength, index) => [wavelength, index]));
       const results = querySamples.map((sample) => {
@@ -694,7 +677,7 @@
         }
         const sharedIndexes = sharedWavelengths.map((wavelength) => referenceIndexes.get(wavelength));
         const queryVector = sharedWavelengths.map((wavelength) => sample.points.get(wavelength));
-        const prediction = predictByClassSimilarity(queryVector, referenceSet.samples, -1, sharedIndexes);
+        const prediction = predictByClassSimilarity(queryVector, referenceSet.samples, sharedIndexes);
         return { name: sample.name, sharedCount: sharedWavelengths.length, prediction };
       });
 
@@ -706,10 +689,13 @@
         classified: classifiedCount,
         total: results.length,
         insufficient: results.length - classifiedCount,
-        ignoredSheets
+        ignoredSheets: []
       });
       renderResults(results);
     } catch (error) {
+      latestResults = null;
+      querySheets = null;
+      $('resultsPanel').hidden = true;
       showQueryState('queryFailed', { detail: error }, true);
     } finally {
       updateButtons();
@@ -727,8 +713,16 @@
     })[character]);
   }
 
+  $('resultList').addEventListener('change', (event) => {
+    const index = event.target.dataset.mixedIndex;
+    if (index === undefined || !latestResults?.[Number(index)]) return;
+    latestResults[Number(index)].mixed = event.target.checked;
+    renderResults(latestResults);
+  });
+
   $('referenceFile').addEventListener('change', (event) => {
     const file = event.target.files[0];
+    $('referenceConfirmed').checked = false;
     $('referenceFilename').textContent = file ? file.name : formatMessage('fileTypes');
     $('loadReference').disabled = !file;
   });
@@ -802,12 +796,13 @@
       return {
         version: 1,
         name: queryFile && latestResults ? queryFile.name : referenceSet.dataVersion,
-        reference: { dataVersion: referenceSet.dataVersion, correction: referenceSet.correction, sheets: referenceSheets },
+        reference: { dataVersion: referenceSet.dataVersion, correction: referenceSet.correction, confirmed: true, sheets: referenceSheets },
         query: latestResults && querySheets ? {
           name: queryFile.name, mode: $('queryMode').value, correction: $('queryCorrection').value, sheets: querySheets
         } : null,
         results: latestResults ? latestResults.map((result) => ({
           name: result.name,
+          mixed: result.mixed === true,
           sharedCount: result.sharedCount ?? null,
           prediction: result.prediction ?? null,
           error: result.error ? { key: result.error.translationKey, values: result.error.translationValues } : null
@@ -827,6 +822,12 @@
             snapshot.query.correction !== snapshot.reference.correction))) {
         throw cloudAdapterError('儲存的比對資料格式無效。', 'Invalid saved classification.');
       }
+      if (snapshot.reference.confirmed !== true && !window.confirm(language === 'en'
+        ? `This older record (${snapshot.reference.dataVersion}) lacks confirmation. Have you manually verified its class labels, pepper identities, and replicate groups?`
+        : `舊紀錄（${snapshot.reference.dataVersion}）未記錄人工確認。您是否已確認其分類標籤、每顆辣椒身分及重複量測分組？`)) {
+        throw cloudAdapterError('舊紀錄的參考資料尚未確認，無法載入。', 'The older record cannot be loaded without confirming its reference data.');
+      }
+      $('referenceConfirmed').checked = true;
       const makeFile = (name, sheets) => {
         const workbook = XLSX.utils.book_new();
         sheets.forEach((sheet) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheet.rows), sheet.name));
@@ -848,6 +849,12 @@
         $('queryFilename').textContent = queryFile.name;
         await classifyFile();
         if (!latestResults) throw cloudAdapterError('無法還原比對結果，請檢查資料。', 'Could not restore classification results.');
+        if (Array.isArray(snapshot.results)) {
+          latestResults.forEach((result) => {
+            result.mixed = snapshot.results.some((saved) => saved.name === result.name && saved.mixed === true);
+          });
+          renderResults(latestResults);
+        }
       } else {
         $('queryFilename').textContent = formatMessage('queryFilePlaceholder');
         showQueryState('queryWaiting');

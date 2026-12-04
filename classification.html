@@ -48,6 +48,8 @@
             </select>
           </label>
         </div>
+        <p class="note" data-i18n="sampleIdentityHint">每顆辣椒使用獨一無二的樣本標題；同一顆的重複量測放在標題後的相鄰空白標題欄。不得將同一顆分成多個樣本或分入參考與驗證資料。</p>
+        <label><input id="referenceConfirmed" type="checkbox"> <span data-i18n="referenceConfirm">我已人工確認三類標籤及每顆辣椒的身分與重複量測分組。</span></label>
         <div class="tools">
           <button class="btn" id="loadReference" type="button" disabled data-i18n="loadReference">載入並儲存參考資料</button>
           <button class="btn secondary" id="clearReference" type="button" disabled data-i18n="clearReference">清除本機參考資料</button>
@@ -59,6 +61,7 @@
       <section class="panel">
         <h2 data-i18n="queryTitle">02　上傳待測資料</h2>
         <p class="note" data-i18n="queryHint">每個工作表需有「波長 (nm)」欄，只比對 600–660 nm。原始光強需有「標準白」欄；選擇暗訊號校正時也需要「暗訊號」欄。以校正後的比值 R 計算衍生吸光度 A = −log10(R)，並確認參考與待測資料校正方式一致。</p>
+        <p class="note" data-i18n="pestScope">蟲害光譜比對不能偵測或標示照片中的蟲洞位置。</p>
         <label class="upload classifier-upload" for="queryFile">
           <strong data-i18n="chooseQuery">選擇待測 Excel／CSV</strong>
           <span class="sub" id="queryFilename" data-i18n="queryFilePlaceholder">可包含一個或多個待測樣本</span>
